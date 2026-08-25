@@ -15,6 +15,7 @@ from data_store import (
 )
 from schemas import AdminLoginFormSchema, PortfolioAddSchema, ReviewFormSchema
 from form_utils import FormLabel, StyledInput, StyledSelect, StyledTextarea
+from supabase_client import authenticate_admin, get_supabase
 from lucide_icons import (
     icon_user, icon_lock, icon_briefcase, icon_trash, icon_plus,
     icon_arrow_right, icon_bar_chart, icon_message, icon_check_circle,
@@ -44,12 +45,12 @@ def AdminLoginRoute(field_errors: dict = None, form_data: dict = None):
         Div(
             Div(
                 H1("Designhub Admin Portal", cls="text-2xl font-black text-white dark:text-slate-900 text-center mb-2 font-heading"),
-                P("Sign in to manage inquiries, edit website pages, and upload media.", cls="text-xs text-slate-400 dark:text-slate-500 text-center mb-8"),
+                P("Sign in with Supabase Auth to manage inquiries, edit website pages, and upload media.", cls="text-xs text-slate-400 dark:text-slate-500 text-center mb-8"),
                 banner,
                 Form(
                     Div(
-                        FormLabel("Username", icon=icon_user("w-3.5 h-3.5 text-sky-400 dark:text-sky-600"), required=True),
-                        StyledInput(type="text", name="username", value=form_data.get("username", "admin"), placeholder="Enter admin username", error_msg=field_errors.get("username", "")),
+                        FormLabel("Email / Username", icon=icon_user("w-3.5 h-3.5 text-sky-400 dark:text-sky-600"), required=True),
+                        StyledInput(type="text", name="username", value=form_data.get("username", ""), placeholder="Enter your email or username", error_msg=field_errors.get("username", "")),
                         cls="mb-4"
                     ),
                     Div(
@@ -82,19 +83,28 @@ async def AdminLoginPostRoute(session, request: Request):
     raw_data = {"username": username, "password": password}
     try:
         validated_data = AdminLoginFormSchema.model_validate(raw_data)
-        if validated_data.username == ADMIN_USERNAME and validated_data.password == ADMIN_PASSWORD:
+        
+        # 1. Authenticate against Supabase Auth database
+        success, res_info = authenticate_admin(validated_data.username, validated_data.password)
+        if success:
             session["logged_in"] = True
             session["user"] = validated_data.username
+            session["access_token"] = res_info
+            session["auth_provider"] = "supabase"
             return RedirectResponse("/admin", status_code=303)
-        return AdminLoginRoute(field_errors={"general": "Invalid admin credentials."}, form_data=raw_data)
-    except ValidationError as ve:
-        field_errors = {}
-        for err in ve.errors():
-            field_name = err["loc"][0] if err["loc"] else "general"
-            msg = err["msg"].replace("Value error, ", "")
-            field_errors[field_name] = msg
-        return AdminLoginRoute(field_errors=field_errors, form_data=raw_data)
 
+        # 2. Fallback check for local environment credentials if configured
+        if ADMIN_USERNAME and ADMIN_PASSWORD and validated_data.username == ADMIN_USERNAME and validated_data.password == ADMIN_PASSWORD:
+            session["logged_in"] = True
+            session["user"] = validated_data.username
+            session["auth_provider"] = "env_fallback"
+            return RedirectResponse("/admin", status_code=303)
+
+        # Auth failed
+        err_msg = res_info if res_info else "Invalid email or password. Please check your Supabase Auth credentials."
+        return AdminLoginRoute(field_errors={"general": err_msg}, form_data=raw_data)
+
+    except ValidationError as ve:
         field_errors = {}
         for err in ve.errors():
             field_name = err["loc"][0] if err["loc"] else "general"

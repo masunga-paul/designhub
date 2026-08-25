@@ -33,7 +33,12 @@ def get_supabase():
             load_dotenv(override=True)
 
         url = os.getenv("SUPABASE_URL", "").strip()
-        key = os.getenv("SUPABASE_KEY", "").strip()
+        key = (
+            os.getenv("SUPABASE_KEY") or
+            os.getenv("SUPABASE_PUBLISHABLE_KEY") or
+            os.getenv("SUPABASE_SECRET_KEY") or
+            ""
+        ).strip()
 
         if url and key and url.startswith("http"):
             try:
@@ -43,7 +48,7 @@ def get_supabase():
                 print(f"[Supabase Init Error] Failed to create client: {e}")
                 _supabase_client = None
         else:
-            print(f"[Supabase Config Warning] Missing or invalid SUPABASE_URL/SUPABASE_KEY in .env. URL: '{url}'")
+            print(f"[Supabase Config Warning] Missing or invalid SUPABASE_URL/SUPABASE_KEY/SUPABASE_PUBLISHABLE_KEY in .env. URL: '{url}'")
 
     return _supabase_client
 
@@ -61,18 +66,18 @@ def authenticate_admin(email: str, password: str):
         
         client = get_supabase()
         if not client:
-            return False, "Failed to connect to Supabase database. Please make sure your .env has SUPABASE_URL and SUPABASE_KEY and restart your server ('python main.py')."
+            return False, "Failed to connect to Supabase database. Please check your .env configuration."
 
     try:
         response = client.auth.sign_in_with_password({"email": email.strip(), "password": password.strip()})
         if response and hasattr(response, "session") and response.session and response.session.access_token:
             return True, response.session.access_token
-        return False, "Invalid email or password. Please verify your admin credentils"
+        return False, "Invalid email or password. Please verify your Supabase Auth credentials."
     except Exception as e:
         err_msg = str(e)
         if "Invalid login credentials" in err_msg or "400" in err_msg or "invalid" in err_msg.lower():
-            return False, "Invalid email or password. Please check your credentials"
-        return False, f"Authentication error: {err_msg}"
+            return False, "Invalid email or password. Please check your Supabase credentials."
+        return False, f"Supabase Auth error: {err_msg}"
 
 def reset_admin_password(email: str):
     """

@@ -101,7 +101,7 @@ class AdminLoginFormSchema(BaseModel):
     def validate_username(cls, v: str) -> str:
         v = v.strip() if v else ""
         if not v:
-            raise ValueError("Username is required.")
+            raise ValueError("Email or Username is required.")
         return v
 
     @field_validator("password")
